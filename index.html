@@ -1599,7 +1599,7 @@ document.querySelectorAll('.tab-new-badge').forEach(el => {
 });
 
 // ── 状態 ─────────────────────────────────────────────────────────────────────
-const __UI_BUILD__  = 187;
+const __UI_BUILD__  = 188;
 const BOOTSTRAP_LOCK_MS = 12000;
 let _localDataWriteGen = 0;
 let _pendingBootstrapRes = null;
@@ -2480,7 +2480,7 @@ function buildMerged() {
 // ── サマリー ─────────────────────────────────────────────────────────────────
 // official_only（公式にはあるがLINE未報告）はv0.2.75で'ng'から独立した'line_pending'ステータスに分離した。
 // NG_TYPESは「両側にデータがあり内容が食い違う」差分のみを指す。
-const NG_TYPES = new Set(['time_mismatch','venue_mismatch','opponent_mismatch']);
+const NG_TYPES = new Set(['time_mismatch','venue_mismatch','opponent_mismatch','date_mismatch']);
 const SUMMARY_LABELS = { all:'全試合', ok:'照合OK', ng:'照合NG', pending:'公式HP掲載まち', line_pending:'LINE通知待ち', official_pending:'公式確定待ち', other:'公式戦以外' };
 const TYPE_LABELS = {
   official_only:     '公式のみ（LINE通知待ち）',
@@ -2488,6 +2488,7 @@ const TYPE_LABELS = {
   time_mismatch:     '時刻が異なる',
   venue_mismatch:    '会場が異なる',
   opponent_mismatch: '対戦相手名が異なる',
+  date_mismatch:     '日付が異なる',
   official_pending:  '対戦相手が公式未確定',
 };
 
@@ -2641,7 +2642,7 @@ function renderSchedList() {
     const lineTime  = c.time  || '—';
     const lineOpp   = c.title ? `vs ${c.title}` : '(なし)';
     const lineVenue = c.venue || '';
-    const offTime   = o.time     || '—';
+    const offTime   = o.date ? `${fmtDate(o.date)} ${o.time || ''}` : (o.time || '—');  // o.date は日付違い(date_mismatch)のときだけ
     const offOpp    = o.opponent ? `vs ${o.opponent}` : '(なし)';
     const offVenue  = o.venue    || '';
     const noCoach    = !e.coach;
