@@ -1599,8 +1599,8 @@ document.querySelectorAll('.tab-new-badge').forEach(el => {
 });
 
 // ── 状態 ─────────────────────────────────────────────────────────────────────
-const __UI_BUILD__  = 188;
-const BOOTSTRAP_LOCK_MS = 12000;
+const __UI_BUILD__  = 189;
+const BOOTSTRAP_LOCK_MS = 3000;
 let _localDataWriteGen = 0;
 let _pendingBootstrapRes = null;
 let userId          = null;
@@ -2000,6 +2000,8 @@ async function init() {
 
   setStatus('LINE 認証中…');
   let lockTimer = null;
+  // GAS のインスタンスを LIFF 初期化と並行して起こす。応答は使わない。
+  gasGet('config').catch(() => {});
   try {
     try {
       await Promise.race([
