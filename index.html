@@ -438,6 +438,18 @@
     }
     @keyframes boot-spin { to { transform: rotate(360deg); } }
     #boot-loading-text { color: var(--muted); font-size: 12px; letter-spacing: .02em; }
+    .boot-progress { width: min(240px, 78vw); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .boot-progress[hidden] { display: none; }
+    .boot-progress-track { width: 100%; height: 6px; border-radius: 99px; background: rgba(201,162,75,.22); overflow: hidden; }
+    .boot-progress-fill { height: 100%; width: 0; background: var(--gold); border-radius: 99px; }
+    .boot-phase { color: var(--muted); font-size: 12px; letter-spacing: .02em; text-align: center; min-height: 1.2em; }
+    .boot-progress.slim { width: 72px; gap: 0; }
+    .boot-progress.slim .boot-progress-track { height: 4px; }
+    .boot-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    @media (prefers-reduced-motion: no-preference) {
+      .boot-progress-fill { transition: width .15s linear; }
+      .boot-progress.finishing .boot-progress-fill { transition: width .3s linear; }
+    }
 
     /* ── データ更新中オーバーレイ（v0.2.113、起動後の裏更新・手動更新中はUIロック） ─ */
     #refresh-overlay {
@@ -1156,6 +1168,13 @@
 <div id="boot-loading">
   <div class="boot-spinner"></div>
   <div id="boot-loading-text">起動中…</div>
+  <div id="boot-progress" class="boot-progress" hidden>
+    <div class="boot-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="boot-progress-fill"></div>
+    </div>
+    <div class="boot-phase"></div>
+    <div class="boot-sr" aria-live="polite"></div>
+  </div>
 </div>
 
 <!-- ── データ更新中オーバーレイ（起動後の裏更新・手動更新中、タブ/フィルタをロック） ── -->
@@ -1163,6 +1182,13 @@
   <div class="refresh-spinner-wrap">
     <div class="refresh-spinner"></div>
     <div id="refresh-overlay-text">データ更新中…</div>
+    <div id="refresh-progress" class="boot-progress" hidden>
+      <div class="boot-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="boot-progress-fill"></div>
+      </div>
+      <div class="boot-phase"></div>
+      <div class="boot-sr" aria-live="polite"></div>
+    </div>
   </div>
 </div>
 
@@ -1282,6 +1308,11 @@
   <div id="page-summary" class="page active">
     <div class="sum-toolbar">
       <span class="sum-toolbar-status status-msg" id="status-msg">起動中…</span>
+      <div id="boot-progress-slim" class="boot-progress slim" hidden>
+        <div class="boot-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="boot-progress-fill"></div>
+        </div>
+      </div>
       <button class="sum-refresh-btn" onclick="refreshData()">↻ 更新</button>
     </div>
     <div class="sum-hero active" data-filter="all" onclick="filterSummary('all',this)">
@@ -1599,8 +1630,28 @@ document.querySelectorAll('.tab-new-badge').forEach(el => {
 });
 
 // ── 状態 ─────────────────────────────────────────────────────────────────────
-const __UI_BUILD__  = 190;
+const __UI_BUILD__  = 191;
 const BOOTSTRAP_LOCK_MS = 12000;
+// サーバーのシートキャッシュTTL（gas/Code.gs の _SHEET_CACHE_TTL_SEC = 20）と揃える。
+const BOOT_CACHE_TTL_MS = 20000;
+// 根拠: 実測 2026-11-30、切れ10回、管理者、v0.2.189。
+// 段階2〜7は各ステップの中央値。段階1と段階8は、全体8.691秒とステップ合計約6.1秒の差を
+// 配分した目安であり、この10回の中の実測分割ではない。更新履歴は末尾60行（v0.2.190）の前の値。
+// 初期値は管理者の計測であり、コーチ（メールとアクセスログが入る）の値ではない。
+// 画面の文言は目安。完了とは書かない。注記は画面に出さない。
+const BOOT_PHASES = [
+  { label: 'サーバーに接続中…', weight: 17 },
+  { label: 'ログインを確認中…', weight: 6 },
+  { label: '試合の照合・公式情報を読み込み中…', weight: 14 },
+  { label: '予定を読み込み中…', weight: 19 },
+  { label: '取得記録・資料を読み込み中…', weight: 12 },
+  { label: '更新履歴を読み込み中…', weight: 12 },
+  { label: '要望・通知を確認中…', weight: 6 },
+  { label: '画面に反映中…', weight: 13 },
+];
+const BOOT_EXPECT_MISS_MS = 9000;
+const BOOT_EXPECT_HIT_MS = 3000;
+const BOOT_SAMPLE_KEY = 'chk_boot_ms_v1';
 let _localDataWriteGen = 0;
 let _pendingBootstrapRes = null;
 let userId          = null;
@@ -1703,8 +1754,157 @@ function isKnownOfficialLeague(leagueName) {
 // ── ユーティリティ ────────────────────────────────────────────────────────────
 function setStatus(msg) {
   const el = document.getElementById('status-msg'); if (el) el.textContent = msg;
+  if (_bootProgress && _bootProgress.active && _bootProgress.mountId === 'boot-progress') return;
   const bootEl = document.getElementById('boot-loading-text'); if (bootEl) bootEl.textContent = msg;
 }
+function _bootSamples(kind) {
+  try {
+    const all = JSON.parse(localStorage.getItem(BOOT_SAMPLE_KEY) || '{}');
+    const xs = all && Array.isArray(all[kind]) ? all[kind] : [];
+    return xs.filter(n => typeof n === 'number' && n > 0 && n <= 60000).slice(-10);
+  } catch (e) { return []; }
+}
+function _bootExpectMs(kind) {
+  const xs = _bootSamples(kind).slice().sort((a, b) => a - b);
+  if (xs.length < 3) return kind === 'hit' ? BOOT_EXPECT_HIT_MS : BOOT_EXPECT_MISS_MS;
+  const rank = Math.ceil(0.75 * xs.length) - 1;
+  return xs[Math.max(0, Math.min(xs.length - 1, rank))];
+}
+function _bootRemember(kind, ms) {
+  if (!(ms > 0 && ms <= 60000)) return;
+  try {
+    const all = JSON.parse(localStorage.getItem(BOOT_SAMPLE_KEY) || '{}');
+    const xs = (all && Array.isArray(all[kind]) ? all[kind] : []).filter(n => typeof n === 'number' && n > 0 && n <= 60000);
+    xs.push(ms);
+    all[kind] = xs.slice(-10);
+    localStorage.setItem(BOOT_SAMPLE_KEY, JSON.stringify(all));
+  } catch (e) { /* プライベートモード等は初期値のまま */ }
+}
+function _bootPhaseLabel(elapsed, expect) {
+  const ratio = Math.max(0, elapsed / expect);
+  let acc = 0;
+  const total = BOOT_PHASES.reduce((s, p) => s + p.weight, 0);
+  for (let i = 0; i < BOOT_PHASES.length; i++) {
+    acc += BOOT_PHASES[i].weight / total;
+    if (ratio < acc || i === BOOT_PHASES.length - 1) return BOOT_PHASES[i].label;
+  }
+  return BOOT_PHASES[BOOT_PHASES.length - 1].label;
+}
+function _bootPercent(elapsed, expect) {
+  if (elapsed <= expect) return (elapsed / expect) * 92;
+  return Math.min(95, 92 + 0.2 * ((elapsed - expect) / 1000));
+}
+const _bootProgress = {
+  active: false,
+  mountId: '',
+  kind: 'miss',
+  t0: 0,
+  timer: null,
+  expect: BOOT_EXPECT_MISS_MS,
+  slimOn: false,
+  _roots: ['boot-progress', 'refresh-progress', 'boot-progress-slim'],
+  _hideAll() {
+    this._roots.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.hidden = true;
+    });
+  },
+  _paint(elapsed) {
+    const root = document.getElementById(this.mountId);
+    if (!root) return;
+    const late = elapsed > this.expect * 2 || elapsed >= 20000;
+    const over = elapsed > this.expect;
+    let label = '';
+    if (this.kind === 'hit') label = '最新データを確認中…';
+    else if (late) label = '時間がかかっています。通信を続けています';
+    else if (over) label = 'もう少しお待ちください…';
+    else label = _bootPhaseLabel(elapsed, this.expect);
+    const pct = this.kind === 'hit'
+      ? Math.min(92, (elapsed / this.expect) * 92)
+      : _bootPercent(elapsed, this.expect);
+    const fill = root.querySelector('.boot-progress-fill');
+    const track = root.querySelector('.boot-progress-track');
+    const phase = root.querySelector('.boot-phase');
+    const live = root.querySelector('.boot-sr');
+    if (fill) fill.style.width = pct.toFixed(2) + '%';
+    if (track) track.setAttribute('aria-valuenow', String(Math.round(pct)));
+    if (phase) phase.textContent = label;
+    if (live && (late || over) && live.textContent !== label) live.textContent = label;
+    this._roots.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.hidden = id !== this.mountId;
+    });
+  },
+  _tick() {
+    if (!this.active) return;
+    const elapsed = performance.now() - this.t0;
+    if (this.kind === 'hit' && elapsed < 1500 && !this.slimOn) {
+      this._hideAll();
+      return;
+    }
+    if (this.kind === 'hit' && elapsed < 1500) return;
+    this._paint(elapsed);
+  },
+  start(kind) {
+    this.stop(false);
+    this.active = true;
+    this.kind = kind === 'hit' ? 'hit' : 'miss';
+    this.expect = _bootExpectMs(this.kind);
+    this.t0 = performance.now();
+    this.slimOn = false;
+    this.mountId = 'boot-progress';
+    this._tick();
+    this.timer = setInterval(() => this._tick(), 200);
+  },
+  use(mountId) {
+    if (!this.active) return;
+    this.mountId = mountId;
+    this.slimOn = mountId === 'boot-progress-slim';
+    this._tick();
+  },
+  seek(ms) {
+    if (!this.active) return;
+    this.t0 = performance.now() - ms;
+    this._tick();
+  },
+  finish() {
+    if (!this.active) return;
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    const root = document.getElementById(this.mountId);
+    const fill = root && root.querySelector('.boot-progress-fill');
+    const phase = root && root.querySelector('.boot-phase');
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (root) root.classList.add('finishing');
+    if (fill) fill.style.width = '100%';
+    if (phase && this.kind !== 'hit') phase.textContent = '画面に反映中…';
+    const done = () => this.stop(false);
+    if (reduce) done();
+    else setTimeout(done, 300);
+  },
+  fail() { this.stop(false); },
+  discard() { this.stop(false); },
+  stop(keep) {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    this.active = !!keep;
+    if (!keep) this._hideAll();
+  },
+};
+window.addEventListener('pagehide', () => { if (_bootProgress.timer) { clearInterval(_bootProgress.timer); _bootProgress.timer = null; } });
+window.__bootProgress = _bootProgress;
+window.__bootExpectMs = _bootExpectMs;
+window.__bootRemember = _bootRemember;
+window.__bootSamples = _bootSamples;
+document.addEventListener('visibilitychange', () => {
+  if (!_bootProgress.active) return;
+  if (document.hidden) {
+    if (_bootProgress.timer) { clearInterval(_bootProgress.timer); _bootProgress.timer = null; }
+  } else if (!_bootProgress.timer) {
+    _bootProgress.timer = setInterval(() => _bootProgress._tick(), 200);
+    _bootProgress._tick();
+  }
+});
 function hideBootLoading() {
   const el = document.getElementById('boot-loading'); if (el) el.style.display = 'none';
 }
@@ -1736,6 +1936,7 @@ function _noteLocalDataWrite() {
   _localDataWriteGen++;
   _pendingBootstrapRes = null;
   hideStaleRefreshBanner();
+  if (_bootProgress && _bootProgress.active) _bootProgress.discard();
 }
 
 function _bootstrapFingerprint(res) {
@@ -1977,6 +2178,16 @@ async function liffLogoutThenLogin() {
 // 取得できたら差し替える。localStorageが使えない環境（プライベートモード等）
 // でも致命的にならないよう必ずtry/catchで囲む。
 const BOOTSTRAP_CACHE_PREFIX = 'chk_bootstrap_';
+function _bootstrapCacheAgeMs(uid) {
+  try {
+    const raw = localStorage.getItem(BOOTSTRAP_CACHE_PREFIX + uid);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const at = parsed && Number(parsed.savedAt);
+    if (!at) return null;
+    return Date.now() - at;
+  } catch (e) { return null; }
+}
 function _loadBootstrapCache(uid) {
   try {
     const raw = localStorage.getItem(BOOTSTRAP_CACHE_PREFIX + uid);
@@ -2048,14 +2259,23 @@ async function init() {
         lockTimedOut = true;
         unlockUiAfterRefresh();
         setStatus('前回のデータを表示中（最新データの取得を継続…）');
+        if (_bootProgress.active) _bootProgress.use('boot-progress-slim');
       }, BOOTSTRAP_LOCK_MS);
     }
 
+    const bootKind = (function () {
+      const age = _bootstrapCacheAgeMs(userId);
+      return (age !== null && age <= BOOT_CACHE_TTL_MS) ? 'hit' : 'miss';
+    })();
     setStatus(usedCache ? '最新データを取得中…' : 'データ取得中…');
+    const bootT0 = performance.now();
+    _bootProgress.start(bootKind);
+    if (usedCache) _bootProgress.use('refresh-progress');
     let bootRes;
     try {
       bootRes = await gasGet('api/bootstrap', { userId, displayName });
     } catch (netErr) {
+      _bootProgress.fail();
       if (lockTimer) clearTimeout(lockTimer);
       if (usedCache) {
         if (!lockTimedOut) unlockUiAfterRefresh();
@@ -2064,6 +2284,9 @@ async function init() {
       }
       throw netErr;
     }
+    _bootRemember(bootKind, performance.now() - bootT0);
+    if (_localDataWriteGen !== writeGenAtStart) _bootProgress.discard();
+    else _bootProgress.finish();
     if (lockTimer) clearTimeout(lockTimer);
     if (usedCache && !lockTimedOut) unlockUiAfterRefresh();
     if (!bootRes.ok) throw new Error(bootRes.error || 'bootstrap失敗');
@@ -2100,6 +2323,7 @@ async function init() {
     setStatus('前回のデータを表示中（最新データあり）');
   } catch (e) {
     if (lockTimer) clearTimeout(lockTimer);
+    if (_bootProgress && _bootProgress.active) _bootProgress.fail();
     setStatus('エラー: ' + e.message);
     unlockUiAfterRefresh();
     const spinner = document.querySelector('#boot-loading .boot-spinner');
