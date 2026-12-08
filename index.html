@@ -691,8 +691,9 @@
     /* リーグ切替チップ：カテゴリ数が増えてもモバイル1行に収める（2026-09-16） */
     #standings-cat-filter { flex-wrap: nowrap; }
     #standings-cat-filter .chip-btn {
-      flex: 1 1 0; min-width: 0; text-align: center; position: relative;
-      padding: 7px 4px; font-size: 11px;
+      /* 6リーグでも省略されないよう、幅は文字数に応じて配分する（2026-12-08） */
+      flex: 1 1 auto; min-width: 0; text-align: center; position: relative;
+      padding: 7px 2px; font-size: 10.5px;
     }
     /* テキストの省略記号はラベル用の内側spanだけに適用する（2026-09-26修正）。
        .chip-btn自体にoverflow:hiddenを付けていた旧実装では、枠の外側(top:-6px)に
@@ -1630,7 +1631,7 @@ document.querySelectorAll('.tab-new-badge').forEach(el => {
 });
 
 // ── 状態 ─────────────────────────────────────────────────────────────────────
-const __UI_BUILD__  = 191;
+const __UI_BUILD__  = 192;
 const BOOTSTRAP_LOCK_MS = 12000;
 // サーバーのシートキャッシュTTL（gas/Code.gs の _SHEET_CACHE_TTL_SEC = 20）と揃える。
 const BOOT_CACHE_TTL_MS = 20000;
@@ -1693,6 +1694,7 @@ const OFFICIAL_SOURCES = [
   // ── 稼働中 ──
   { id: 'U-15',        label: 'U-15リーグ(2部)',         shortLabel: 'U15L 2部',   url: 'https://www.kanagawa-fa.gr.jp/cms/u15/competition/u15-2b-2026/', status: 'active' },
   { id: 'U-15_4B',     label: 'U-15リーグ(4部2nd・U14参戦)', shortLabel: 'U15L 4部',  url: 'https://www.kanagawa-fa.gr.jp/cms/u15/competition/u15-4b-2nd-2026/', status: 'active' },
+  { id: 'U-15_KCJY',   label: 'KCJY U15',                 shortLabel: 'KCJY U15',   url: 'https://www.kanagawa-fa.gr.jp/cms/club-u15/competition/kcjyu15-league-2026/', status: 'active', aliases: ['KCJY U-15'] },
   { id: 'U-13L',       label: 'U-13リーグ(2部)',          shortLabel: 'U13L',       url: 'https://www.kanagawa-fa.gr.jp/cms/u15/competition/u13league-2nddiv-2026/', status: 'active' },
   // v0.2.75（2026-09-01）: 2026年後期。前期昇格によりU-15/U-14はU-15フットサル2部、
   // U-13はU-15フットサル3部Aへ編入。v0.2.92（2026-09-06）で公式HP（matchday-live.com）の
@@ -2017,7 +2019,7 @@ function normDate(v)  { return String(v || '').substring(0, 10); }
 // official_schedule側は同一カテゴリに複数の公式ソースがある場合、idを通常カテゴリ名と
 // 揃えられないスクレイパーがある（例: U-13はS.M.A.L.L. CUPが既にid="U-13"のため、
 // U-13リーグ(2部)はid="U-13L"）。coach_schedule側の通常カテゴリと照合できるようエイリアスを解決する。
-const CAT_ALIAS = { 'U-13L': 'U-13', 'U-13_GFL': 'U-13', 'U-15_TKMD': 'U-15', 'U-15_SAGAMIHARA': 'U-15', 'CJY_U14': 'U-14', 'U-15_4B': 'U-14' };
+const CAT_ALIAS = { 'U-13L': 'U-13', 'U-13_GFL': 'U-13', 'U-15_TKMD': 'U-15', 'U-15_SAGAMIHARA': 'U-15', 'CJY_U14': 'U-14', 'U-15_4B': 'U-14', 'U-15_KCJY': 'U-15' };
 function catBase(cat) {
   const c = String(cat || '').replace(/_FUTSAL$/, '');
   return CAT_ALIAS[c] || c;
@@ -4501,7 +4503,10 @@ const STANDINGS_TEAM_ABBREV = {
   "MGFアカデミー": "MGF", "P.S.T.C. LONDRINA": "LO", "AZ FCエスペランサ": "AZ",
   "横須賀シーガルズFC": "横須", "SC相模原JY": "S相", "BANFF横浜": "BAF",
   "JFC FUTURO": "FUT", "バオムFC川崎": "バオ", "FC CLIO川崎": "CLI",
-  "FCパルピターレJrユース": "パル"
+  "FCパルピターレJrユース": "パル",
+  "FC REGALIA": "RE", "リーベルプントFC": "リベ", "FC厚木JY MELLIZO": "厚木M",
+  "JFC FUTURO SAGAMI": "FUT", "P.S.T.C. LONDRINA JY": "LO", "ヴィクトワールS.C": "ヴィ",
+  "S-tadio Riaz": "Riaz"
 };
 function standingsAbbrevTeamName(name) {
   const s = String(name || "").trim();
