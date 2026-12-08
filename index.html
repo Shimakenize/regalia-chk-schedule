@@ -1431,7 +1431,7 @@
       <!-- 終了セクションはアコーディオンでデフォルト折りたたみ（2026-10-02、登録メンバー
            リストと同じtoggleパターンを流用）。 -->
       <button type="button" class="official-detail-toggle" id="official-ended-toggle" onclick="toggleOfficialEndedAccordion()" style="width:100%;justify-content:space-between;display:flex">
-        <span class="official-group-label" style="margin:0">終了</span>
+        <span class="official-group-label" style="margin:0">終了リーグ</span>
         <span class="official-detail-chevron" id="official-ended-chevron">▸</span>
       </button>
       <div id="official-ended-body" style="display:none;margin-top:8px">
@@ -1631,7 +1631,7 @@ document.querySelectorAll('.tab-new-badge').forEach(el => {
 });
 
 // ── 状態 ─────────────────────────────────────────────────────────────────────
-const __UI_BUILD__  = 192;
+const __UI_BUILD__  = 193;
 const BOOTSTRAP_LOCK_MS = 12000;
 // サーバーのシートキャッシュTTL（gas/Code.gs の _SHEET_CACHE_TTL_SEC = 20）と揃える。
 const BOOT_CACHE_TTL_MS = 20000;
@@ -1691,18 +1691,18 @@ const NOTIFY_KIND_LABELS = {
 // 'ended'=終了（シーズン終了、公式タブでは折りたたみ表示。「稼働中/準備中/終了を分けて、
 // 終了はアコーディオンで閉じておいて」との指示を受け整理）。
 const OFFICIAL_SOURCES = [
-  // ── 稼働中 ──
-  { id: 'U-15',        label: 'U-15リーグ(2部)',         shortLabel: 'U15L 2部',   url: 'https://www.kanagawa-fa.gr.jp/cms/u15/competition/u15-2b-2026/', status: 'active' },
-  { id: 'U-15_4B',     label: 'U-15リーグ(4部2nd・U14参戦)', shortLabel: 'U15L 4部',  url: 'https://www.kanagawa-fa.gr.jp/cms/u15/competition/u15-4b-2nd-2026/', status: 'active' },
+  // 表示区分は status で決まる。並び順は resolveOfficialSource() の照合順なので、終了しても行は動かさない。
+  { id: 'U-15',        label: 'U-15リーグ(2部)',         shortLabel: 'U15L 2部',   url: 'https://www.kanagawa-fa.gr.jp/cms/u15/competition/u15-2b-2026/', status: 'ended' },
+  { id: 'U-15_4B',     label: 'U-15リーグ(4部2nd・U14参戦)', shortLabel: 'U15L 4部',  url: 'https://www.kanagawa-fa.gr.jp/cms/u15/competition/u15-4b-2nd-2026/', status: 'ended' },
   { id: 'U-15_KCJY',   label: 'KCJY U15',                 shortLabel: 'KCJY U15',   url: 'https://www.kanagawa-fa.gr.jp/cms/club-u15/competition/kcjyu15-league-2026/', status: 'active', aliases: ['KCJY U-15'] },
   { id: 'U-13L',       label: 'U-13リーグ(2部)',          shortLabel: 'U13L',       url: 'https://www.kanagawa-fa.gr.jp/cms/u15/competition/u13league-2nddiv-2026/', status: 'active' },
   // v0.2.75（2026-09-01）: 2026年後期。前期昇格によりU-15/U-14はU-15フットサル2部、
   // U-13はU-15フットサル3部Aへ編入。v0.2.92（2026-09-06）で公式HP（matchday-live.com）の
   // 後期race IDが判明したためurlを設定（2部2ndと3部A2ndはそれぞれ別race）。
-  { id: 'U-15_FUTSAL', label: 'U-15フットサル2部[U15参戦]',  shortLabel: 'U15FL2部[U15]', url: 'https://matchday-live.com/race/4SEpLADu', status: 'active' },
-  { id: 'U-14_FUTSAL', label: 'U-15フットサル2部[U14参戦]',  shortLabel: 'U15FL2部[U14]', url: 'https://matchday-live.com/race/4SEpLADu', status: 'active' },
-  { id: 'U-13_FUTSAL', label: 'U-15フットサル3部A[U13参戦]', shortLabel: 'U15FL3部A[U13]', url: 'https://matchday-live.com/race/IXBH8Dw8', status: 'active' },
-  { id: 'U-15_SAGAMIHARA', label: '相模原市U15リーグ',    shortLabel: '相模原U15L', url: 'http://sagamihara-fa.com/tyugaku.html', status: 'active' },
+  { id: 'U-15_FUTSAL', label: 'U-15フットサル2部[U15参戦]',  shortLabel: 'U15FL2部[U15]', url: 'https://matchday-live.com/race/4SEpLADu', status: 'ended' },
+  { id: 'U-14_FUTSAL', label: 'U-15フットサル2部[U14参戦]',  shortLabel: 'U15FL2部[U14]', url: 'https://matchday-live.com/race/4SEpLADu', status: 'ended' },
+  { id: 'U-13_FUTSAL', label: 'U-15フットサル3部A[U13参戦]', shortLabel: 'U15FL3部A[U13]', url: 'https://matchday-live.com/race/IXBH8Dw8', status: 'ended' },
+  { id: 'U-15_SAGAMIHARA', label: '相模原市U15リーグ',    shortLabel: '相模原U15L', url: 'http://sagamihara-fa.com/tyugaku.html', status: 'ended' },
   // 2026-10-02追加（準備中）→2026-10-03公式HP公開を確認し稼働中へ移動。前期の
   // S.M.A.L.L. CUP（id:'U-13'）はv0.2.88で終了済みの別シーズン。新公式HPはFirebase SPAで
   // 「全チーム」セレクトからREGALIAを選べば該当試合のみ絞り込める（categories.yaml側
@@ -1715,8 +1715,6 @@ const OFFICIAL_SOURCES = [
   { id: 'U-13_GFL',    label: 'Growth Future League(Group A)', shortLabel: 'GFL', url: 'https://growth-fl.com/muchresult-groupa-2026/', status: 'active',
     // コーチLINE報告での実際の表記ゆれ（GAS側_KNOWN_LEAGUE_LABELSと同じ目的、2026-10-23追加）
     aliases: ['Growthリーグ'] },
-  // ── 準備中 ──
-  // ── 終了 ──
   { id: 'U-15_TKMD',   label: '高円宮杯',                 shortLabel: '高円宮杯',   url: 'https://www.kanagawa-fa.gr.jp/cms/u15/competition/tkmd-2026', status: 'ended' },
   { id: 'U-14',        label: 'U-14リーグ',               shortLabel: 'U14L',       url: 'https://www.kanagawa-fa.gr.jp/cms/club-u15/competition/kcjyu14league2026/', status: 'ended' },
 ];
